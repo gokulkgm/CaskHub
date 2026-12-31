@@ -74,9 +74,10 @@ nonisolated struct HomebrewTapLoader: Sendable {
         process.waitUntilExit()
         deadline.cancel()
         try? logHandle.close()
-        let output = try? String(contentsOf: logURL, encoding: .utf8)
+        let succeeded = process.terminationStatus == 0
+        let output: String? = succeeded ? nil : try? String(contentsOf: logURL, encoding: .utf8)
         return HomebrewUpdateResult(
-            succeeded: process.terminationStatus == 0,
+            succeeded: succeeded,
             output: output?.isEmpty == false ? output : nil
         )
     }
