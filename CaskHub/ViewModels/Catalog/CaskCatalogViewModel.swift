@@ -213,7 +213,7 @@ final class CaskCatalogViewModel {
 
     /// `maxAge: 0` is the Taps page's Refresh button.
     func updateTaps(maxAge: TimeInterval) async {
-        await localHomebrew.updateTapsIfStale(now: .now, maxAge: maxAge)
+        await localHomebrew.updateTapsIfStale(now: .now, maxAge: maxAge, reportsFailure: maxAge == 0)
         applyTapIndex()
     }
 

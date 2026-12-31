@@ -209,6 +209,20 @@ final class TapWorkflowTests: XCTestCase {
         XCTAssertEqual(sut.updateCount, 2)
     }
 
+    func test_manual_tap_update_failure_preserves_brew_output() async {
+        let sut = makeSUT(indexes: [])
+        sut.service.tapIndex = makeTapIndex(["saffsanity/sill": []])
+        sut.updateResult = HomebrewUpdateResult(succeeded: false, output: "Error: update failed")
+
+        await sut.service.updateTapsIfStale(now: .now, maxAge: 0, reportsFailure: true)
+
+        guard case let .failure(failure) = sut.service.actionAlert(for: LocalHomebrewService.homebrewOperationToken) else {
+            return XCTFail("manual tap update failure should be presented")
+        }
+        XCTAssertEqual(failure.title, "Homebrew Update Failed")
+        XCTAssertEqual(failure.message, "Error: update failed")
+    }
+
     func test_tap_update_refreshes_index_and_outdated() async {
         let sut = makeSUT(indexes: [makeTapIndex(["saffsanity/sill": []]), makeTapIndex(["saffsanity/sill": [], "user/new": []])])
         await sut.service.refreshTaps()
