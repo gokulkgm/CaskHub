@@ -52,7 +52,10 @@ extension LocalHomebrewService {
             ),
             callbacks: HomebrewMutationCallbacks(
                 refresh: { [self] in
-                    if action == .updatingHomebrew { invalidateBrewVersion() }
+                    if action == .updatingHomebrew {
+                        invalidateBrewVersion()
+                        defaults.set(.now, forKey: Self.lastHomebrewUpdateKey)
+                    }
                     await refresh()
                 },
                 strandedCopyExists: { [self] in hasStrandedCopy(token: token) },

@@ -104,7 +104,7 @@ struct LocalHomebrewDependencies {
     var homebrewOutdatedProvider: (() async -> HomebrewOutdatedReport?)?
     var tapIndexProvider: (() async -> TapIndex?)?
     var installedFormulaeProvider: ((String) async -> [String])?
-    var tapUpdateProvider: (() async -> Void)?
+    var tapUpdateProvider: (() async -> HomebrewUpdateResult)?
     var tapTrustProvider: (() async -> TapTrust)?
     var laneLimiter: HomebrewLaneLimiter?
     var fetchStallTimeout: Duration = .seconds(50)
@@ -155,7 +155,7 @@ struct LocalHomebrewDependencies {
         return tapTrustProvider ?? { await HomebrewTapLoader().trust(from: tapBrew()) }
     }
 
-    func resolvedTapUpdateProvider() -> () async -> Void {
+    func resolvedTapUpdateProvider() -> () async -> HomebrewUpdateResult {
         let tapBrew = tapBrewProvider
         return tapUpdateProvider ?? { await HomebrewTapLoader().update(from: tapBrew()) }
     }

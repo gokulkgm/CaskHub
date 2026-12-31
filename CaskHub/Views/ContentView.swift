@@ -5,6 +5,7 @@
 //  Created by Ali Elsokary on 08/02/2026.
 //
 
+import AppKit
 import SwiftUI
 
 enum ViewMode: String {
@@ -136,6 +137,16 @@ struct ContentView: View {
         }
         .onChange(of: viewMode) { _, newValue in
             Analytics.viewModeChanged(newValue)
+        }
+        .onChange(of: localHomebrew.actionAlert(for: LocalHomebrewService.homebrewOperationToken)) { _, alert in
+            guard case let .failure(failure) = alert else { return }
+            CaskActionAlertFactory.presentAfterUpdate {
+                CaskActionAlertFactory.presentHomebrewError(
+                    failure,
+                    service: localHomebrew,
+                    in: NSApp.keyWindow ?? NSApp.mainWindow
+                )
+            }
         }
         .modifier(SearchTextObserver(
             viewModel: viewModel,
@@ -290,7 +301,7 @@ private extension ContentView {
     func refreshUpdates() {
         isRefreshingUpdates = true
         Task {
-            await viewModel.load()
+            await viewModel.refreshUpdates()
             isRefreshingUpdates = false
         }
     }

@@ -153,13 +153,15 @@ func seedExternalInstallation(
 @MainActor
 func makeMaintenanceHomebrew(
     defaults: UserDefaults,
-    executor: RecordingHomebrewCommandExecutor? = nil
+    executor: RecordingHomebrewCommandExecutor? = nil,
+    homebrewOutdatedProvider: (() async -> HomebrewOutdatedReport?)? = nil
 ) -> LocalHomebrewService {
     LocalHomebrewService(defaults: defaults) {
         $0.softwareScanner = EmptyInstalledSoftwareScanner()
         $0.brewBinaryProvider = { URL(fileURLWithPath: "/opt/homebrew/bin/brew") }
         $0.brewVersionProvider = { "4.6.15" }
         if let executor { $0.commandExecutor = executor }
+        if let homebrewOutdatedProvider { $0.homebrewOutdatedProvider = homebrewOutdatedProvider }
     }
 }
 

@@ -197,6 +197,18 @@ final class TapWorkflowTests: XCTestCase {
         XCTAssertEqual(sut.updateCount, 2)
     }
 
+    func test_failed_tap_update_is_not_throttled() async {
+        let sut = makeSUT(indexes: [])
+        sut.service.tapIndex = makeTapIndex(["saffsanity/sill": []])
+        sut.updateResult = HomebrewUpdateResult(succeeded: false, output: "Error: update failed")
+        let start = Date()
+
+        await sut.service.updateTapsIfStale(now: start, maxAge: 3600)
+        await sut.service.updateTapsIfStale(now: start.addingTimeInterval(60), maxAge: 3600)
+
+        XCTAssertEqual(sut.updateCount, 2)
+    }
+
     func test_tap_update_refreshes_index_and_outdated() async {
         let sut = makeSUT(indexes: [makeTapIndex(["saffsanity/sill": []]), makeTapIndex(["saffsanity/sill": [], "user/new": []])])
         await sut.service.refreshTaps()
@@ -297,6 +309,7 @@ final class TapWorkflowTests: XCTestCase {
         var indexes: [TapIndex?]
         var formulae: [String] = []
         var updateCount = 0
+        var updateResult = HomebrewUpdateResult(succeeded: true, output: nil)
         var trust = TapTrust(taps: [], casks: [])
         var outdatedCount = 0
 
@@ -325,7 +338,10 @@ final class TapWorkflowTests: XCTestCase {
             }
             $0.tapIndexProvider = { sut.indexes.isEmpty ? nil : sut.indexes.removeFirst() }
             $0.installedFormulaeProvider = { tap in sut.formulae.filter { $0.hasPrefix("\(tap)/") } }
-            $0.tapUpdateProvider = { sut.updateCount += 1 }
+            $0.tapUpdateProvider = {
+                sut.updateCount += 1
+                return sut.updateResult
+            }
             $0.tapTrustProvider = { sut.trust }
         }
         sut = SUT(service: service, runner: runner, lanes: lanes, indexes: indexes)

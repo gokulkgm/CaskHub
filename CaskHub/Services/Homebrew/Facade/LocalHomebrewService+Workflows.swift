@@ -110,17 +110,22 @@ extension LocalHomebrewService {
         )
     }
 
-    /// Homebrew's troubleshooting checklist calls for two update passes: the
-    /// first can update brew itself while leaving the original command behind.
-    func updateHomebrew(for token: String) async throws {
-        let updateStep = HomebrewMutationStep(
-            arguments: ["update"],
+    private static func brewUpdateStep(quiet: Bool = false) -> HomebrewMutationStep {
+        HomebrewMutationStep(
+            arguments: ["update"] + (quiet ? ["--quiet"] : []),
             environmentOverrides: [:],
             lane: .exclusive,
             cancellation: .never,
             recoverIf: nil,
             recoveryBehavior: .continueSequence
         )
+    }
+
+    /// Homebrew's troubleshooting checklist calls for two update passes: the
+    /// first can update brew itself while leaving the original command behind.
+    func updateHomebrew(for token: String) async throws {
+        guard operationStore.canBeginOperation(.updatingHomebrew, for: token) else { return }
+        let updateStep = Self.brewUpdateStep()
         try await runMutationSequence(
             .updatingHomebrew,
             token: token,
@@ -128,6 +133,23 @@ extension LocalHomebrewService {
             origin: .repair,
             displayName: String(localized: "Homebrew")
         )
+    }
+
+    /// A user-requested outdated check needs fresh metadata first. Homebrew has
+    /// no separate forced metadata refresh: one quiet `brew update` is its public
+    /// mechanism, while the repair flow above keeps the slower second pass.
+    /// Returns false when another operation already owns Homebrew.
+    @discardableResult
+    func updateHomebrewMetadata(for token: String) async throws -> Bool {
+        guard operationStore.canBeginOperation(.updatingHomebrew, for: token) else { return false }
+        try await runMutationSequence(
+            .updatingHomebrew,
+            token: token,
+            steps: [Self.brewUpdateStep(quiet: true)],
+            origin: .individual,
+            displayName: String(localized: "Homebrew")
+        )
+        return true
     }
 
     /// Package artifacts cannot be adopted as metadata. For a downgrade (or a

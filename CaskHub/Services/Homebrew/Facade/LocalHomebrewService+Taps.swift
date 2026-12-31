@@ -8,7 +8,7 @@
 import Foundation
 
 extension LocalHomebrewService {
-    static let lastTapUpdateKey = "lastTapUpdateAt"
+    static let lastHomebrewUpdateKey = "lastTapUpdateAt"
 
     static func tapOperationToken(_ tapName: String) -> String {
         "caskhub-tap:\(tapName)"
@@ -130,14 +130,16 @@ extension LocalHomebrewService {
     /// `brew update` also updates Homebrew itself, so it runs only for users with a third-party tap.
     func updateTapsIfStale(now: Date, maxAge: TimeInterval) async {
         guard !tapIndex.taps.isEmpty, !operationStore.hasActiveOperations else { return }
-        if let last = defaults.object(forKey: Self.lastTapUpdateKey) as? Date,
+        if let last = defaults.object(forKey: Self.lastHomebrewUpdateKey) as? Date,
            now.timeIntervalSince(last) < maxAge {
             return
         }
-        defaults.set(now, forKey: Self.lastTapUpdateKey)
         guard await lanes.acquire(.exclusive, token: nil, onWait: {}) else { return }
-        await tapUpdateProvider()
+        let update = await tapUpdateProvider()
         lanes.release(.exclusive)
+        if update.succeeded {
+            defaults.set(now, forKey: Self.lastHomebrewUpdateKey)
+        }
         await refresh()
         await refreshTaps()
         await refreshHomebrewOutdated()

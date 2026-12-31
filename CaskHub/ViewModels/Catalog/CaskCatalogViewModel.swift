@@ -199,6 +199,13 @@ final class CaskCatalogViewModel {
 
     static let tapUpdateInterval: TimeInterval = 3 * 3600
 
+    /// A user's explicit Updates refresh is authoritative: update Homebrew's
+    /// metadata first, then re-read the catalog, installations and outdated list.
+    func refreshUpdates() async {
+        _ = try? await localHomebrew.updateHomebrewMetadata(for: LocalHomebrewService.homebrewOperationToken)
+        await load()
+    }
+
     func refreshTaps() async {
         await localHomebrew.refreshTaps()
         applyTapIndex()

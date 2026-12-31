@@ -126,7 +126,7 @@ final class TapsViewTests: XCTestCase {
             $0.brewVersionProvider = { "test" }
             $0.homebrewOutdatedProvider = { HomebrewOutdatedReport(upgradable: [:], pinned: []) }
             $0.tapIndexProvider = { index }
-            $0.tapUpdateProvider = {}
+            $0.tapUpdateProvider = { HomebrewUpdateResult(succeeded: true, output: nil) }
         }
         let categories = CategoryService()
         let vm = makeViewModel(api: MockBrewAPIClient(), categories: categories, localHomebrew: local)

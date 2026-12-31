@@ -436,6 +436,70 @@ final class CaskCatalogViewModelTests: XCTestCase {
         XCTAssertEqual(vm.formattedDownloads(for: "firefox"), "100")
     }
 
+    // MARK: - Updates refresh
+
+    @MainActor
+    func test_refresh_updates_completes_brew_update_before_reading_outdated() async {
+        let executor = RecordingHomebrewCommandExecutor()
+        executor.suspendsExecution = true
+        var events: [String] = []
+        executor.onExecute = { events.append($0.arguments.joined(separator: " ")) }
+        let service = LocalHomebrewService(defaults: makeScratchDefaults("refresh-updates-order")) {
+            $0.softwareScanner = EmptyInstalledSoftwareScanner()
+            $0.commandExecutor = executor
+            $0.caskPlatformProvider = { nil }
+            $0.brewBinaryProvider = { URL(fileURLWithPath: "/opt/homebrew/bin/brew") }
+            $0.brewVersionProvider = { "4.6.15" }
+            $0.homebrewOutdatedProvider = {
+                events.append("outdated")
+                return HomebrewOutdatedReport(upgradable: [:], pinned: [])
+            }
+            $0.tapIndexProvider = { TapIndex.empty }
+            $0.tapUpdateProvider = {
+                events.append("background update")
+                return HomebrewUpdateResult(succeeded: true, output: nil)
+            }
+        }
+        let vm = makeViewModel(api: MockBrewAPIClient(), localHomebrew: service)
+
+        let refresh = Task { await vm.refreshUpdates() }
+        for _ in 0 ..< 100 where executor.requests.isEmpty {
+            await Task.yield()
+        }
+        XCTAssertEqual(events, ["update --quiet"])
+
+        executor.resumeExecution()
+        await refresh.value
+
+        XCTAssertEqual(events, ["update --quiet", "outdated"])
+        XCTAssertFalse(events.contains("background update"))
+    }
+
+    @MainActor
+    func test_load_does_not_run_brew_update_without_third_party_taps() async {
+        let executor = RecordingHomebrewCommandExecutor()
+        var backgroundUpdates = 0
+        let service = LocalHomebrewService(defaults: makeScratchDefaults("load-no-update")) {
+            $0.softwareScanner = EmptyInstalledSoftwareScanner()
+            $0.commandExecutor = executor
+            $0.caskPlatformProvider = { nil }
+            $0.brewBinaryProvider = { URL(fileURLWithPath: "/opt/homebrew/bin/brew") }
+            $0.brewVersionProvider = { "4.6.15" }
+            $0.homebrewOutdatedProvider = { HomebrewOutdatedReport(upgradable: [:], pinned: []) }
+            $0.tapIndexProvider = { TapIndex.empty }
+            $0.tapUpdateProvider = {
+                backgroundUpdates += 1
+                return HomebrewUpdateResult(succeeded: true, output: nil)
+            }
+        }
+        let vm = makeViewModel(api: MockBrewAPIClient(), localHomebrew: service)
+
+        await vm.load()
+
+        XCTAssertEqual(backgroundUpdates, 0)
+        XCTAssertFalse(executor.requests.contains { $0.arguments.first == "update" })
+    }
+
     // MARK: - Crash reporting
 
     @MainActor
