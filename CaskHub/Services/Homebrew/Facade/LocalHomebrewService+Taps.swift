@@ -145,7 +145,7 @@ extension LocalHomebrewService {
                 message: update.output.map(HomebrewOutputDiagnostics.make)
                     ?? String(localized: "Homebrew Update Failed"),
                 title: String(localized: "Homebrew Update Failed")
-            )), for: Self.homebrewOperationToken)
+            )), for: Self.tapUpdateOperationToken)
         }
         await refresh()
         await refreshTaps()

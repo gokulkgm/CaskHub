@@ -215,15 +215,15 @@ enum CaskActionAlertFactory {
 
     static func presentHomebrewError(
         _ failure: CaskOperationFailure,
+        token: String = LocalHomebrewService.homebrewOperationToken,
         service: LocalHomebrewService,
         in window: NSWindow?
     ) {
-        let token = LocalHomebrewService.homebrewOperationToken
         guard let window else {
             if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
             whenAWindowBecomesKey(on: service.notificationCenter) { window in
                 guard service.actionAlert(for: token) == .failure(failure) else { return }
-                presentHomebrewError(failure, service: service, in: window)
+                presentHomebrewError(failure, token: token, service: service, in: window)
             }
             return
         }

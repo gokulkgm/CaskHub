@@ -216,11 +216,59 @@ final class TapWorkflowTests: XCTestCase {
 
         await sut.service.updateTapsIfStale(now: .now, maxAge: 0, reportsFailure: true)
 
-        guard case let .failure(failure) = sut.service.actionAlert(for: LocalHomebrewService.homebrewOperationToken) else {
+        guard case let .failure(failure) = sut.service.actionAlert(for: LocalHomebrewService.tapUpdateOperationToken) else {
             return XCTFail("manual tap update failure should be presented")
         }
         XCTAssertEqual(failure.title, "Homebrew Update Failed")
         XCTAssertEqual(failure.message, "Error: update failed")
+    }
+
+    func test_tap_update_failure_does_not_replace_queued_homebrew_update() async {
+        let executor = RecordingHomebrewCommandExecutor()
+        executor.suspendsExecution = true
+        var tapUpdateCount = 0
+        var resumeTapUpdate: CheckedContinuation<Void, Never>?
+        let service = LocalHomebrewService(defaults: makeScratchDefaults("tap-failure-queued-update")) {
+            $0.softwareScanner = EmptyInstalledSoftwareScanner()
+            $0.commandExecutor = executor
+            $0.caskPlatformProvider = { nil }
+            $0.brewBinaryProvider = { URL(fileURLWithPath: "/opt/homebrew/bin/brew") }
+            $0.brewVersionProvider = { "4.6.15" }
+            $0.homebrewOutdatedProvider = { HomebrewOutdatedReport(upgradable: [:], pinned: []) }
+            $0.tapIndexProvider = { TapIndex.empty }
+            $0.tapUpdateProvider = {
+                tapUpdateCount += 1
+                await withCheckedContinuation { resumeTapUpdate = $0 }
+                return HomebrewUpdateResult(succeeded: false, output: "Error: update failed")
+            }
+        }
+        service.tapIndex = makeTapIndex(["saffsanity/sill": []])
+
+        let tapUpdate = Task {
+            await service.updateTapsIfStale(now: .now, maxAge: 0, reportsFailure: true)
+        }
+        for _ in 0 ..< 100 where tapUpdateCount == 0 { await Task.yield() }
+        let homebrewUpdate = Task {
+            try? await service.updateHomebrewMetadata(for: LocalHomebrewService.homebrewOperationToken)
+        }
+        for _ in 0 ..< 100 where service.operationStore.state(for: LocalHomebrewService.homebrewOperationToken)?.action == nil {
+            await Task.yield()
+        }
+        XCTAssertEqual(
+            service.operationStore.state(for: LocalHomebrewService.homebrewOperationToken)?.action,
+            .updatingHomebrew
+        )
+
+        resumeTapUpdate?.resume()
+        await tapUpdate.value
+        for _ in 0 ..< 100 where executor.requests.isEmpty { await Task.yield() }
+
+        XCTAssertEqual(
+            service.operationStore.state(for: LocalHomebrewService.homebrewOperationToken)?.action,
+            .updatingHomebrew
+        )
+        executor.resumeExecution()
+        _ = await homebrewUpdate.value
     }
 
     func test_tap_update_refreshes_index_and_outdated() async {

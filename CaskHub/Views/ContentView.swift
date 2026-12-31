@@ -12,6 +12,11 @@ enum ViewMode: String {
     case grid, list
 }
 
+private struct HomebrewFailurePresentation: Equatable {
+    let token: String
+    let failure: CaskOperationFailure
+}
+
 struct ContentView: View {
     static let showExternallyManagedAppsKey = "showExternallyManagedApps"
 
@@ -33,6 +38,18 @@ struct ContentView: View {
     @State var tapDialog: TapDialog?
 
     @State private var detailWidth: CGFloat = CHSize.contentWidth + 2 * CHSize.catalogInset
+
+    private var homebrewFailurePresentation: HomebrewFailurePresentation? {
+        for token in [
+            LocalHomebrewService.homebrewOperationToken,
+            LocalHomebrewService.tapUpdateOperationToken
+        ] {
+            if case let .failure(failure) = localHomebrew.actionAlert(for: token) {
+                return HomebrewFailurePresentation(token: token, failure: failure)
+            }
+        }
+        return nil
+    }
 
     var catalogWidth: CGFloat {
         CHSize.catalogWidth(availableWidth: detailWidth - 2 * CHSize.catalogInset)
@@ -138,11 +155,12 @@ struct ContentView: View {
         .onChange(of: viewMode) { _, newValue in
             Analytics.viewModeChanged(newValue)
         }
-        .onChange(of: localHomebrew.actionAlert(for: LocalHomebrewService.homebrewOperationToken)) { _, alert in
-            guard case let .failure(failure) = alert else { return }
+        .onChange(of: homebrewFailurePresentation) { _, presentation in
+            guard let presentation else { return }
             CaskActionAlertFactory.presentAfterUpdate {
                 CaskActionAlertFactory.presentHomebrewError(
-                    failure,
+                    presentation.failure,
+                    token: presentation.token,
                     service: localHomebrew,
                     in: NSApp.keyWindow ?? NSApp.mainWindow
                 )

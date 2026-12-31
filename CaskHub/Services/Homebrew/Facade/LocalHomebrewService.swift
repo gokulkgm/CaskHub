@@ -120,6 +120,7 @@ final class LocalHomebrewService {
     }
 
     static let homebrewOperationToken = "caskhub-homebrew"
+    static let tapUpdateOperationToken = "caskhub-tap-update"
     private static let zapOnUninstallKey = "zapOnUninstall"
     private static let greedyKey = "greedyUpdates"
     private static let adoptIgnoredKey = "adoptIgnoredDates"
