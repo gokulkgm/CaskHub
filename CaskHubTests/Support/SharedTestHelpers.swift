@@ -451,6 +451,9 @@ nonisolated struct EmptyInstalledSoftwareScanner: InstalledSoftwareScanning {
 @MainActor
 final class RecordingHomebrewCommandExecutor: HomebrewCommandExecuting {
     private(set) var requests: [HomebrewCommandRequest] = []
+    var onExecute: ((HomebrewCommandRequest) -> Void)?
+    var suspendsExecution = false
+    private var continuation: CheckedContinuation<Void, Never>?
 
     func execute(
         _ request: HomebrewCommandRequest,
@@ -458,8 +461,17 @@ final class RecordingHomebrewCommandExecutor: HomebrewCommandExecuting {
         onChunk _: @escaping @MainActor @Sendable (String) -> Void
     ) async throws -> BrewProcessResult {
         requests.append(request)
+        onExecute?(request)
         onStart()
+        if suspendsExecution {
+            await withCheckedContinuation { continuation = $0 }
+        }
         return BrewProcessResult(exitCode: 0, output: "")
+    }
+
+    func resumeExecution() {
+        continuation?.resume()
+        continuation = nil
     }
 
     func cancel(token _: String) -> Bool { false }

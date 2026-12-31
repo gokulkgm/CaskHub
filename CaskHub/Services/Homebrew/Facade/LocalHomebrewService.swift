@@ -55,7 +55,7 @@ final class LocalHomebrewService {
     @ObservationIgnored private let homebrewOutdatedProvider: () async -> HomebrewOutdatedReport?
     @ObservationIgnored let tapIndexProvider: () async -> TapIndex?
     @ObservationIgnored let installedFormulaeProvider: (String) async -> [String]
-    @ObservationIgnored let tapUpdateProvider: () async -> Void
+    @ObservationIgnored let tapUpdateProvider: () async -> HomebrewUpdateResult
     @ObservationIgnored let tapTrustProvider: () async -> TapTrust
 
     /// Third-party taps; replaced only by a complete, successful load.
@@ -119,6 +119,8 @@ final class LocalHomebrewService {
         return baseApplicationDirectories + [applicationDirectoryOverride]
     }
 
+    static let homebrewOperationToken = "caskhub-homebrew"
+    static let tapUpdateOperationToken = "caskhub-tap-update"
     private static let zapOnUninstallKey = "zapOnUninstall"
     private static let greedyKey = "greedyUpdates"
     private static let adoptIgnoredKey = "adoptIgnoredDates"

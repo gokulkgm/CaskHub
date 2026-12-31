@@ -7,6 +7,11 @@
 
 import Foundation
 
+nonisolated struct HomebrewUpdateResult: Equatable, Sendable {
+    let succeeded: Bool
+    let output: String?
+}
+
 nonisolated struct HomebrewTapLoader: Sendable {
     private static let environment = ["HOMEBREW_NO_AUTO_UPDATE": "1"]
 
@@ -44,20 +49,37 @@ nonisolated struct HomebrewTapLoader: Sendable {
     }
 
     // ponytail: fixed 5 min ceiling while holding the exclusive lane; make it cancellable if users hit it.
-    /// Output goes nowhere, so git children outliving a terminated brew can't hold a pipe open.
+    /// Output goes to a file, so git children outliving a terminated brew can't hold a pipe open.
     @concurrent
-    func update(from brewURL: URL?, timeout: TimeInterval = 300) async {
-        guard let brewURL else { return }
+    func update(from brewURL: URL?, timeout: TimeInterval = 300) async -> HomebrewUpdateResult {
+        guard let brewURL else { return HomebrewUpdateResult(succeeded: false, output: nil) }
+        let logURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("caskhub-brew-update-\(UUID().uuidString).log")
+        guard FileManager.default.createFile(atPath: logURL.path, contents: nil),
+              let logHandle = try? FileHandle(forWritingTo: logURL)
+        else { return HomebrewUpdateResult(succeeded: false, output: nil) }
+        defer { try? FileManager.default.removeItem(at: logURL) }
+
         let process = Process()
         process.executableURL = brewURL
         process.arguments = ["update"]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return }
+        process.standardOutput = logHandle
+        process.standardError = logHandle
+        guard (try? process.run()) != nil else {
+            try? logHandle.close()
+            return HomebrewUpdateResult(succeeded: false, output: nil)
+        }
         let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
         process.waitUntilExit()
         deadline.cancel()
+        try? logHandle.close()
+        let succeeded = process.terminationStatus == 0
+        let output: String? = succeeded ? nil : try? String(contentsOf: logURL, encoding: .utf8)
+        return HomebrewUpdateResult(
+            succeeded: succeeded,
+            output: output.flatMap { $0.isEmpty ? nil : $0 }
+        )
     }
 
     static func taps(in tapInfoJSON: String) -> [TapSummary]? {

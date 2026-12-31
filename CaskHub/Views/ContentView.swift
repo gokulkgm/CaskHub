@@ -5,10 +5,16 @@
 //  Created by Ali Elsokary on 08/02/2026.
 //
 
+import AppKit
 import SwiftUI
 
 enum ViewMode: String {
     case grid, list
+}
+
+private struct HomebrewFailurePresentation: Equatable {
+    let token: String
+    let failure: CaskOperationFailure
 }
 
 struct ContentView: View {
@@ -32,6 +38,18 @@ struct ContentView: View {
     @State var tapDialog: TapDialog?
 
     @State private var detailWidth: CGFloat = CHSize.contentWidth + 2 * CHSize.catalogInset
+
+    private var homebrewFailurePresentation: HomebrewFailurePresentation? {
+        for token in [
+            LocalHomebrewService.homebrewOperationToken,
+            LocalHomebrewService.tapUpdateOperationToken
+        ] {
+            if case let .failure(failure) = localHomebrew.actionAlert(for: token) {
+                return HomebrewFailurePresentation(token: token, failure: failure)
+            }
+        }
+        return nil
+    }
 
     var catalogWidth: CGFloat {
         CHSize.catalogWidth(availableWidth: detailWidth - 2 * CHSize.catalogInset)
@@ -136,6 +154,17 @@ struct ContentView: View {
         }
         .onChange(of: viewMode) { _, newValue in
             Analytics.viewModeChanged(newValue)
+        }
+        .onChange(of: homebrewFailurePresentation) { _, presentation in
+            guard let presentation else { return }
+            CaskActionAlertFactory.presentAfterUpdate {
+                CaskActionAlertFactory.presentHomebrewError(
+                    presentation.failure,
+                    token: presentation.token,
+                    service: localHomebrew,
+                    in: NSApp.keyWindow ?? NSApp.mainWindow
+                )
+            }
         }
         .modifier(SearchTextObserver(
             viewModel: viewModel,
@@ -290,7 +319,7 @@ private extension ContentView {
     func refreshUpdates() {
         isRefreshingUpdates = true
         Task {
-            await viewModel.load()
+            await viewModel.refreshUpdates()
             isRefreshingUpdates = false
         }
     }

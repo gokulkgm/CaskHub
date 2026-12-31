@@ -67,7 +67,6 @@ final class MaintenanceViewModel {
     let latestReleaseTag: (String, String) async -> String?
     let defaults: UserDefaults
 
-    static let homebrewOperationToken = "caskhub-homebrew"
     private static let lastCheckedKey = "maintenanceLastChecked"
     private static let advisoryCountKey = "maintenanceAdvisoryCount"
 
@@ -219,8 +218,9 @@ final class MaintenanceViewModel {
         homebrewFailed = false
         homebrewState = .running
         do {
-            try await localHomebrew.updateHomebrew(for: Self.homebrewOperationToken)
+            try await localHomebrew.updateHomebrew(for: LocalHomebrewService.homebrewOperationToken)
             homebrewState = .done
+            await localHomebrew.refreshHomebrewOutdated()
             await refreshFreshness(force: true)
         } catch {
             homebrewState = .idle

@@ -220,6 +220,61 @@ final class MaintenanceViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_updateHomebrewMetadata_runs_one_quiet_update_pass() async throws {
+        let executor = RecordingHomebrewCommandExecutor()
+        let defaults = makeScratchDefaults("update-homebrew-metadata")
+        let homebrew = makeMaintenanceHomebrew(
+            defaults: defaults,
+            executor: executor
+        )
+
+        let didRun = try await homebrew.updateHomebrewMetadata(for: LocalHomebrewService.homebrewOperationToken)
+
+        XCTAssertTrue(didRun)
+        XCTAssertEqual(executor.requests.map(\.arguments), [["update", "--quiet"]])
+        XCTAssertNotNil(defaults.object(forKey: LocalHomebrewService.lastHomebrewUpdateKey))
+    }
+
+    @MainActor
+    func test_second_pass_homebrew_update_failure_does_not_record_update_time() async {
+        let runner = StubBrewProcessRunner()
+        runner.queuedResults = [
+            BrewProcessResult(exitCode: 0, output: ""),
+            BrewProcessResult(exitCode: 1, output: "Error: update failed")
+        ]
+        let defaults = makeScratchDefaults("update-homebrew-failure-time")
+        let homebrew = LocalHomebrewService(defaults: defaults) {
+            $0.softwareScanner = EmptyInstalledSoftwareScanner()
+            $0.processRunner = runner
+            $0.brewBinaryProvider = { URL(fileURLWithPath: "/opt/homebrew/bin/brew") }
+            $0.brewVersionProvider = { "4.6.15" }
+        }
+
+        _ = try? await homebrew.updateHomebrew(for: LocalHomebrewService.homebrewOperationToken)
+
+        XCTAssertNil(defaults.object(forKey: LocalHomebrewService.lastHomebrewUpdateKey))
+    }
+
+    @MainActor
+    func test_updateHomebrew_refreshes_the_outdated_report() async {
+        let executor = RecordingHomebrewCommandExecutor()
+        var outdatedQueries = 0
+        let homebrew = makeMaintenanceHomebrew(
+            defaults: makeScratchDefaults("update-homebrew-outdated"),
+            executor: executor,
+            homebrewOutdatedProvider: {
+                outdatedQueries += 1
+                return HomebrewOutdatedReport(upgradable: [:], pinned: [])
+            }
+        )
+        let model = makeMaintenanceModel(homebrew: homebrew)
+
+        await model.updateHomebrew()
+
+        XCTAssertEqual(outdatedQueries, 1)
+    }
+
+    @MainActor
     func test_updateHomebrew_failure_sets_failed_flag() async {
         let runner = StubBrewProcessRunner()
         runner.queuedResults = [

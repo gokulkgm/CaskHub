@@ -213,6 +213,30 @@ enum CaskActionAlertFactory {
         }
     }
 
+    static func presentHomebrewError(
+        _ failure: CaskOperationFailure,
+        token: String = LocalHomebrewService.homebrewOperationToken,
+        service: LocalHomebrewService,
+        in window: NSWindow?
+    ) {
+        guard let window else {
+            if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+            whenAWindowBecomesKey(on: service.notificationCenter) { window in
+                guard service.actionAlert(for: token) == .failure(failure) else { return }
+                presentHomebrewError(failure, token: token, service: service, in: window)
+            }
+            return
+        }
+        let alert = makeErrorAlert(
+            title: failure.title ?? String(localized: "Homebrew Update Failed"),
+            message: failure.message
+        )
+        alert.addButton(withTitle: "OK")
+        alert.beginSheetModal(for: window) { _ in
+            service.send(.dismissFailure(token: token))
+        }
+    }
+
     // NSApp.keyWindow is still nil while this notification is delivered; only its object is key yet.
     static func whenAWindowBecomesKey(on center: NotificationCenter, _ action: @escaping @MainActor (NSWindow?) -> Void) {
         nonisolated(unsafe) var observer: NSObjectProtocol?
@@ -237,25 +261,12 @@ enum CaskActionAlertFactory {
         let failure = withoutReinstallRecoveries(
             failureForPresentation(failure, cask: cask, service: service), cask: cask, service: service
         )
-        let alert = NSAlert()
-        alert.messageText = failure.kind == .installationPreflight
-            ? String(localized: .alertInstallConflictTitle(cask.displayName))
-            : failure.title ?? "\(cask.displayName) Failed"
-        if failure.message.count <= 500 {
-            alert.informativeText = failure.message
-        } else {
-            let scroll = NSTextView.scrollableTextView()
-            if let textView = scroll.documentView as? NSTextView {
-                textView.string = failure.message
-                textView.isEditable = false
-                textView.font = .monospacedSystemFont(
-                    ofSize: NSFont.smallSystemFontSize, weight: .regular
-                )
-                textView.textContainerInset = NSSize(width: 6, height: 6)
-            }
-            scroll.frame = NSRect(x: 0, y: 0, width: 440, height: 200)
-            alert.accessoryView = scroll
-        }
+        let alert = makeErrorAlert(
+            title: failure.kind == .installationPreflight
+                ? String(localized: .alertInstallConflictTitle(cask.displayName))
+                : failure.title ?? "\(cask.displayName) Failed",
+            message: failure.message
+        )
         var actions: [() -> Void] = []
         for recovery in CaskRecoveryAction.allCases where failure.recoveries.contains(recovery) {
             let canPerform = recovery.canPerform(cask: cask, service: service)
@@ -270,6 +281,27 @@ enum CaskActionAlertFactory {
         alert.addButton(withTitle: "OK")
         actions.append {}
         return (alert, actions)
+    }
+
+    private static func makeErrorAlert(title: String, message: String) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = title
+        if message.count <= 500 {
+            alert.informativeText = message
+        } else {
+            let scroll = NSTextView.scrollableTextView()
+            if let textView = scroll.documentView as? NSTextView {
+                textView.string = message
+                textView.isEditable = false
+                textView.font = .monospacedSystemFont(
+                    ofSize: NSFont.smallSystemFontSize, weight: .regular
+                )
+                textView.textContainerInset = NSSize(width: 6, height: 6)
+            }
+            scroll.frame = NSRect(x: 0, y: 0, width: 440, height: 200)
+            alert.accessoryView = scroll
+        }
+        return alert
     }
 
     private static func failureForPresentation(
