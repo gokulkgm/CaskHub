@@ -78,7 +78,7 @@ nonisolated struct HomebrewTapLoader: Sendable {
         let output: String? = succeeded ? nil : try? String(contentsOf: logURL, encoding: .utf8)
         return HomebrewUpdateResult(
             succeeded: succeeded,
-            output: output?.isEmpty == false ? output : nil
+            output: output.flatMap { $0.isEmpty ? nil : $0 }
         )
     }
 
