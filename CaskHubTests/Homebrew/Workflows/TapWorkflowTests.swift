@@ -229,6 +229,7 @@ final class TapWorkflowTests: XCTestCase {
         var tapUpdateCount = 0
         var resumeTapUpdate: CheckedContinuation<Void, Never>?
         let service = LocalHomebrewService(defaults: makeScratchDefaults("tap-failure-queued-update")) {
+            $0.laneLimiter = HomebrewLaneLimiter(downloadLimit: 3)
             $0.softwareScanner = EmptyInstalledSoftwareScanner()
             $0.commandExecutor = executor
             $0.caskPlatformProvider = { nil }
