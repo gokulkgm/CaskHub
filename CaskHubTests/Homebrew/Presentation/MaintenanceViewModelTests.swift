@@ -236,6 +236,26 @@ final class MaintenanceViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_second_pass_homebrew_update_failure_does_not_record_update_time() async {
+        let runner = StubBrewProcessRunner()
+        runner.queuedResults = [
+            BrewProcessResult(exitCode: 0, output: ""),
+            BrewProcessResult(exitCode: 1, output: "Error: update failed")
+        ]
+        let defaults = makeScratchDefaults("update-homebrew-failure-time")
+        let homebrew = LocalHomebrewService(defaults: defaults) {
+            $0.softwareScanner = EmptyInstalledSoftwareScanner()
+            $0.processRunner = runner
+            $0.brewBinaryProvider = { URL(fileURLWithPath: "/opt/homebrew/bin/brew") }
+            $0.brewVersionProvider = { "4.6.15" }
+        }
+
+        _ = try? await homebrew.updateHomebrew(for: LocalHomebrewService.homebrewOperationToken)
+
+        XCTAssertNil(defaults.object(forKey: LocalHomebrewService.lastHomebrewUpdateKey))
+    }
+
+    @MainActor
     func test_updateHomebrew_refreshes_the_outdated_report() async {
         let executor = RecordingHomebrewCommandExecutor()
         var outdatedQueries = 0

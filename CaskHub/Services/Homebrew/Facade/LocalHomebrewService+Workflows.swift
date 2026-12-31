@@ -133,6 +133,7 @@ extension LocalHomebrewService {
             origin: .repair,
             displayName: String(localized: "Homebrew")
         )
+        defaults.set(.now, forKey: Self.lastHomebrewUpdateKey)
     }
 
     /// A user-requested outdated check needs fresh metadata first. Homebrew has
@@ -149,6 +150,7 @@ extension LocalHomebrewService {
             origin: .individual,
             displayName: String(localized: "Homebrew")
         )
+        defaults.set(.now, forKey: Self.lastHomebrewUpdateKey)
         return true
     }
 
